@@ -12,6 +12,7 @@ function createChannelStore({
 } = {}) {
 	const file = path.join(dir, 'auto-parse-channels.json');
 	const channels = new Map();
+	let loadFailed = false;
 	try {
 		const data = JSON.parse(fsImpl.readFileSync(file, 'utf8'));
 		if (
@@ -49,6 +50,9 @@ function createChannelStore({
 					log.warn('Cannot archive corrupt subscriptions:', renameError.message);
 				}
 			}
+			else {
+				loadFailed = true;
+			}
 		}
 	}
 
@@ -74,6 +78,7 @@ function createChannelStore({
 	}
 
 	function unsubscribe(id) {
+		if (loadFailed) return null;
 		if (!channels.delete(id)) return false;
 		save();
 		return true;
@@ -87,6 +92,7 @@ function createChannelStore({
 		list,
 		isSubscribed: (id) => channels.has(id),
 		subscribe(guildId, channelId, by) {
+			if (loadFailed) return null;
 			if (channels.has(channelId)) return 'exists';
 			if (list(guildId).length >= maxPerGuild) return 'limit';
 			channels.set(channelId, { guildId, by, at: new Date(now()).toISOString() });

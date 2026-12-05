@@ -35,6 +35,9 @@ function permissionWarnings(channel, me, thread) {
 			? [Permissions.SendMessagesInThreads, '在讨论串中发送消息']
 			: [Permissions.SendMessages, '发送消息'],
 	];
+	if (!needsThread && [ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.GuildVoice].includes(channel.type)) {
+		required.push([Permissions.SendMessagesInThreads, '在讨论串中发送消息']);
+	}
 	const missing = required.filter(([bit]) => !permissions?.has(bit)).map(([, name]) => name);
 	let warning = missing.length ? '\n机器人缺少权限：' + missing.join('、') + '。' : '';
 	if (!permissions?.has(Permissions.ManageMessages)) warning += '\n成功后不会删除原链接消息。';
@@ -92,16 +95,21 @@ module.exports = {
 			return interaction.reply(payload('你没有管理目标频道的权限。'));
 		}
 		const target = `<#${channel.id}>（包括它底下的讨论串）`;
+		const status = action === 'off'
+			? store.unsubscribe(channel.id)
+			: store.subscribe(interaction.guildId, channel.id, interaction.user.id);
+		if (status === null) {
+			return interaction.reply(payload('无法读取订阅文件，未更改订阅。请联系管理员检查文件并重启机器人。'));
+		}
 		if (action === 'off') {
 			return interaction.reply(
 				payload(
-					store.unsubscribe(channel.id)
+					status
 						? `已对 ${target} 关闭自动解析。`
 						: `${target} 本来就没开。`,
 				),
 			);
 		}
-		const status = store.subscribe(interaction.guildId, channel.id, interaction.user.id);
 		if (status === 'limit') {
 			return interaction.reply(payload(`每个服务器最多订阅 ${store.maxPerGuild} 个频道。`));
 		}

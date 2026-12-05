@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { ChannelType, MessageFlags } = require('discord.js');
+const { ChannelType, MessageFlags, PermissionFlagsBits } = require('discord.js');
 const { createChannelStore, shouldAutoParse } = require('../services/autoParseChannels');
 const command = require('../commands/utility/auto-parse');
 
@@ -148,4 +148,57 @@ test('T13 target channel permissions guard both on and off', async () => {
 		assert.equal(reply.flags, MessageFlags.Ephemeral);
 		assert.equal(store.isSubscribed('c'), action === 'off');
 	}
+});
+
+async function runCommand(action, type, missing = []) {
+	const target = {
+		id: 'target',
+		type,
+		isThread: () => false,
+		permissionsFor: () => ({ has: (bit) => !missing.includes(bit) }),
+	};
+	return command.execute({
+		guildId: 'a',
+		guild: { members: { me: {} } },
+		user: { id: 'u' },
+		client: { autoParseChannels: store },
+		options: { getSubcommand: () => action, getChannel: () => target },
+		reply: (result) => result,
+	});
+}
+
+test('on warns about missing thread permissions on text, announcement and voice channels', async () => {
+	for (const type of [ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.GuildVoice]) {
+		const reply = await runCommand('on', type, [PermissionFlagsBits.SendMessagesInThreads]);
+		assert.match(reply.content, /开启自动解析/);
+		assert.match(reply.content, /机器人缺少权限：在讨论串中发送消息。/);
+		assert.equal(open().isSubscribed('target'), true);
+		store.unsubscribe('target');
+	}
+});
+
+test('on and off preserve the existing file after a startup read error', async () => {
+	store.subscribe('a', 'target', 'original');
+	const file = path.join(dir, 'auto-parse-channels.json');
+	const original = fs.readFileSync(file);
+	for (const code of ['EACCES', 'EBUSY', 'EISDIR']) {
+		const warnings = [];
+		store = open({
+			fsImpl: {
+				...fs,
+				readFileSync() {
+					throw Object.assign(new Error(code), { code });
+				},
+			},
+			log: { warn: (...args) => warnings.push(args) },
+		});
+		assert.equal(warnings.length, 1);
+		for (const action of ['on', 'off']) {
+			const reply = await runCommand(action, ChannelType.GuildText);
+			assert.match(reply.content, /无法读取订阅文件，未更改订阅/);
+			assert.equal(store.size, 0);
+			assert.deepEqual(fs.readFileSync(file), original);
+		}
+	}
+	assert.equal(open().unsubscribe('target'), true);
 });
