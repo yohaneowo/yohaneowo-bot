@@ -52,6 +52,7 @@
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | `services/sites/video.js`、`services/media.js`、任一站点 | 空影片契约（下）。有 ffmpeg 时用真档案：正常 mp4 通过，0 bytes 与乱码档被拒                                               |
 | `services/mediaPost.js`、`services/adminApi.js`          | 失败时 `reportParse` 收到 `result=failed`，空档的 `error_message` 以 `empty_file` 开头                                    |
+| `services/autoParseChannels.js`、`commands/utility/auto-parse.js`、`index.js` 订阅判断 | `node --test test/auto-parse-channels.test.js` 通过；读码确认先上报活动，再判断订阅，最后取链接 |
 | `index.js` 自动处理（MessageCreate）                     | 删原讯息契约（下）                                                                                                        |
 | `services/sites/linkhub.js`                              | `test/linkhub-gif.test.js` 通过：GIF 优先、失败回退 mp4；LinkHub 空档改走本机解析重试一次                                 |
 | slash 指令（`/x`、「解析链接」）                         | 改了指令定义要提醒跑 `npm run deploy:dev`（只注册到测试 bot）；真实入口截图由 Tess／老板在测试 bot 上验，开发者不自己登入 |
@@ -156,7 +157,7 @@ node scripts/repro-check.js <event.json> --feedback <feedback.json> --pubkey <�
 
 ### 删原讯息契约（`index.js`）
 
-只有同时满足才删：每个连结都 posted、讯息内连结数 ≤ 3 且全部被处理、讯息只有连结（`isOnlyMediaUrls`）、`message.deletable`。检查四种情况：只贴连结且成功→删；任一失败→不删；连结夹文字→不删；超过 3 条连结→不删。没有 fixture 时只能读码核对，证据里要写「读码、未执行」。
+仅在已订阅频道（含其讨论串）检查删除条件。只有同时满足才删：每个连结都 posted、讯息内连结数 ≤ 3 且全部被处理、讯息只有连结（`isOnlyMediaUrls`）、`message.deletable`。检查四种情况：只贴连结且成功→删；任一失败→不删；连结夹文字→不删；超过 3 条连结→不删。没有 fixture 时只能读码核对，证据里要写「读码、未执行」。
 
 ## 证据格式（放提交说明或 raw/inbox）
 

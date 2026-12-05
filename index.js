@@ -9,6 +9,7 @@ const cron = require('node-cron');
 const { Client, Collection, Events, GatewayIntentBits, MessageFlags, Partials } = require('discord.js');
 const { getPortfolioSnapshot } = require('./services/portfolio');
 const { extractMediaUrls, isOnlyMediaUrls } = require('./services/media');
+const { createChannelStore, shouldAutoParse } = require('./services/autoParseChannels');
 const { setupVoiceHubs } = require('./services/voiceHubs');
 const { setupVoiceLog } = require('./services/voiceLog');
 const { moviesEnabled, runDaily: runDailyMovies, handleFeedbackButton } = require('./services/movies/recommender');
@@ -51,7 +52,7 @@ const ADMIN_PORTFOLIO_INTERVAL_MS = 15 * 60 * 1000;
 // The admin checks dependencies upstream each time the list arrives, so this is the daily check.
 const ADMIN_DEPENDENCY_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
-// Auto-parses links posted in servers / bot DMs. Requires the privileged Message Content intent.
+// Auto-parses links posted in subscribed server channels. Requires the privileged Message Content intent.
 // The /x and「解析链接」commands work without it.
 const mediaAutoDownloadEnabled = process.env.MEDIA_AUTO_DOWNLOAD === 'true';
 // Magnet links DMed by a few allowed users are confirmed with buttons, then handed to OpenBot (see
@@ -73,6 +74,7 @@ if (mediaAutoDownloadEnabled || magnetConfig.enabled) {
 
 // Create a new client instance
 const client = new Client({ intents: clientIntents, partials: clientPartials });
+client.autoParseChannels = createChannelStore();
 setupVoiceHubs(client);
 setupVoiceLog(client);
 
@@ -116,6 +118,7 @@ client.once(Events.ClientReady, async (readyClient) => {
 	console.log(`Ready! Logged in as ${readyClient.user.tag}`);
 	if (mediaAutoDownloadEnabled) {
 		console.log('Media link auto-download is enabled.');
+		console.log(`Media link auto-parse: ${client.autoParseChannels.size} subscribed channel(s).`);
 	}
 	if (adminApiEnabled) {
 		await syncGuildsToAdmin();
@@ -152,10 +155,16 @@ if (adminApiEnabled) {
 	});
 }
 
+client.on(Events.ChannelDelete, (channel) => client.autoParseChannels.forgetChannel(channel.id));
+client.on(Events.GuildDelete, (guild) => {
+	if (guild.available) client.autoParseChannels.forgetGuild(guild.id);
+});
+
 if (mediaAutoDownloadEnabled) {
 	client.on(Events.MessageCreate, async (message) => {
 		if (message.author.bot) return;
 		if (message.guildId) reportActivity('discord', message.guildId);
+		if (!shouldAutoParse(message, client.autoParseChannels)) return;
 
 		const allUrls = extractMediaUrls(message.content);
 		const urls = allUrls.slice(0, 3);

@@ -4,7 +4,7 @@
 
 - **资产查询**：汇总 Binance、Bybit、Pionex 的资产，附带恐惧贪婪指数和 MSTR mNAV，用 `/portfolio` 查询（不会主动发送）。
 - **链接解析**：
-  - 在 bot 所在的服务器或 bot 私信里贴链接，bot 会自动解析并上传内容。
+  - 在已订阅的 Discord 频道贴链接，bot 会自动解析并上传内容。所有频道起初都关闭；有「管理频道」权限的人可用 `/auto-parse on` 开启、`off` 关闭、`list` 查看本服务器的订阅。讨论串和论坛帖子跟随父频道。私信不自动解析，要解析请用 `/x`。
   - 在任何地方（包括和朋友的私信）右键消息 →「应用 → 解析链接」，或输入 `/x url:<链接>`。
 
   | 网站 | 内容 | 方式 |
@@ -70,7 +70,7 @@
 | **Message Content Intent** | ✅ | `MEDIA_AUTO_DOWNLOAD=true` 或磁力转交已开启 | 读取消息中的影片链接、磁力链接 |
 | Guild Messages / Direct Messages | 否 | `MEDIA_AUTO_DOWNLOAD=true` 或磁力转交已开启 | 接收群组与私信的消息事件 |
 
-`/x` 和「解析链接」不需要任何特权 intent，只有自动解析需要。
+`/x` 和「解析链接」不需要任何特权 intent，自动解析只处理已订阅的服务器频道；磁力私信转交独立启用。
 
 > 只有带 ✅ 的特权 intent 需要在 Portal 手动打开，其他由代码自动申请。
 > 代码申请了特权 intent 但 Portal 没打开时，bot 会以 `Used disallowed intents` 登录失败。
@@ -109,14 +109,14 @@ bot 无法读取两个用户之间的私信，所以那里只能由你主动触�
 
 1. 在 Developer Portal 打开 **Installation** 页面，在 Installation Contexts 勾选 **User Install**，并在 Default Install Settings 的 User Install 里加入 `applications.commands` scope。
 2. 用 Installation 页面上的链接安装，选择「添加到我的应用」。
-3. 执行 `npm run deploy`（或 `deploy:dev`）。`/x` 和「解析链接」会注册成**全局命令**，`/portfolio` 等命令仍然只注册到 `GUILD_ID`。
+3. 执行 `npm run deploy`（或 `deploy:dev`）。`/auto-parse`（限服务器使用）、`/x` 和「解析链接」会注册成**全局命令**，`/portfolio` 等命令仍然只注册到 `GUILD_ID`。
 4. 在私信里右键含链接的消息，选择「应用 → 解析链接」，或输入 `/x`。回复双方都看得到。
 
 > Developer Portal → Bot 里的 **Public Bot** 建议关闭。否则任何人都能安装这个 app，并用你的 NAS 下载影片。
 
 ### 其他限制
 
-- 私信里 bot 无法删除用户的消息，这是 Discord 的限制，所以在私信里只会回复影片，不会删除原链接。
+- 在私信里用 `/x` 手动解析时会保留原消息。
 - bot 上传文件的上限跟随服务器加成等级：未加成或私信为 10 MB，2 级 50 MB，3 级 100 MB。超过上限的影片会自动压缩。
 
 ## LINE
@@ -178,7 +178,7 @@ TMDB、Trakt、Anthropic、Voyage 的 key 都不在这里：电影功能的 TMDB
 | `TOKEN` | ✅ | bot token |
 | `CLIENT_ID` | ✅ | Application ID，注册 slash 命令时使用 |
 | `GUILD_ID` | ✅ | slash 命令要注册到的服务器 |
-| `MEDIA_AUTO_DOWNLOAD` | | 设为 `true` 时开启消息中链接的自动解析，需要 Message Content Intent |
+| `MEDIA_AUTO_DOWNLOAD` | | Discord 自动解析总开关；设为 `true` 后还要在频道用 `/auto-parse on` 订阅，需要 Message Content Intent |
 | `MAGNET_WEBHOOK_URL` / `MAGNET_WEBHOOK_SECRET` | | 两个都设了才开启磁力链接转交，只在**私信**生效：`services/magnetRelay.js` 里内置的白名单用户（可用 `MAGNET_USER_IDS`，Discord 用户 ID 逗号分隔，覆盖内置名单）私信 bot 磁力链接时，bot 会查标题和大小，回一张带「确认／取消」按钮的卡片；按确认后才用签章 webhook 把链接交给 OpenBot（由 OpenBot 的助手加进 PikPak）。其他人、服务器里的磁力链接一律忽略。bot 本身不持有 PikPak 帐密，也不删原消息。同一个磁力 30 分钟内只转交一次，卡片 10 分钟没按就过期。需要 Message Content Intent |
 | `FEEDBACK_WEBHOOK_URL` / `FEEDBACK_WEBHOOK_SECRET` | | 两个都设了才开启「回报 bot 问题」；网址是 OpenBot 接收回报的 webhook，密钥用来签章，格式与磁力转交相同 |
 | `FEEDBACK_DEDUPE_MINUTES` / `FEEDBACK_MAX_PER_USER_PER_DAY` / `FEEDBACK_RECENT_PARSE_DAYS` | | 同一条链接＋症状＋bot 版本合并的时间窗（默认 `1440` 分钟）、每人 24 小时最多开几张新单（默认 `3`）、`/report` 的链接要在几天内的解析记录里（默认 `7`） |
