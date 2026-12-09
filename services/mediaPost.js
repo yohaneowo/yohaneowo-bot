@@ -1,3 +1,4 @@
+const { MessageFlags } = require('discord.js');
 const { downloadMedia, findSupportedSite } = require('./media');
 const { reportParse, withLogSite } = require('./adminApi');
 const { setBusyProbe } = require('./sites/chain');
@@ -42,6 +43,10 @@ const MAX_TEXT_LENGTH = 1500;
 // is no message from the person), and "report a bot problem" reads it back from this line (botReport.js).
 // That line can mention who shared the link; no answer about a link should notify them.
 const NO_MENTIONS = { parse: [] };
+// Media posts carry uploaded files alongside the source link and post text (which can contain t.co,
+// expanded URLs, or Markdown links). Suppressing Discord embeds at the message flag level prevents
+// duplicate URL preview cards across all sites without rewriting post text or touching attachments.
+const SUPPRESS_EMBEDS = MessageFlags.SuppressEmbeds;
 
 function linkLine(url, sharerId) {
 	return `-# ${sharerId ? `<@${sharerId}> 分享 · ` : ''}<${url}>`;
@@ -96,7 +101,11 @@ async function postMediaInSiteScope({ url, maxBytes, sharerId, update, logContex
 
 	if (isMediaQueueFull()) {
 		reportBusy(url, logContext);
-		await setStatus({ content: `${linkLine(url, sharerId)}\n⏳ 目前处理中的链接太多，请稍后再试`, allowedMentions: NO_MENTIONS });
+		await setStatus({
+			content: `${linkLine(url, sharerId)}\n⏳ 目前处理中的链接太多，请稍后再试`,
+			allowedMentions: NO_MENTIONS,
+			flags: SUPPRESS_EMBEDS,
+		});
 		return false;
 	}
 
@@ -122,6 +131,7 @@ async function postMediaInSiteScope({ url, maxBytes, sharerId, update, logContex
 			content: formatCaption(media, url, sharerId),
 			files: media.files.map((file) => ({ attachment: file.path, name: file.name })),
 			allowedMentions: NO_MENTIONS,
+			flags: SUPPRESS_EMBEDS,
 		});
 		media.log.info('posted to Discord');
 		logResult('success', { file_count: media.files.length, compressed: Boolean(media.compressed) });
@@ -141,7 +151,12 @@ async function postMediaInSiteScope({ url, maxBytes, sharerId, update, logContex
 		const failureText = linkOnly ? link : `${link}\n${error.userMessage ? `⚠️ ${error.userMessage}` : '❌ 解析失败了 😢'}`;
 		const feature = getFeature();
 		const components = linkOnly ? [] : feature.failureComponents();
-		const failed = await setStatus({ content: failureText, allowedMentions: NO_MENTIONS, ...(components.length ? { components } : {}) });
+		const failed = await setStatus({
+			content: failureText,
+			allowedMentions: NO_MENTIONS,
+			flags: SUPPRESS_EMBEDS,
+			...(components.length ? { components } : {}),
+		});
 		feature.recordResult({ message: failed, logContext, url, site, outcome: 'failed', error });
 		return false;
 	}
@@ -160,10 +175,10 @@ async function postMediaForInteraction(interaction, urls) {
 	for (const [index, url] of urls.entries()) {
 		let status = '@original';
 		if (index === 0) {
-			await interaction.reply({ content: INITIAL_STATUS });
+			await interaction.reply({ content: INITIAL_STATUS, flags: SUPPRESS_EMBEDS });
 		}
 		else {
-			status = await interaction.followUp({ content: INITIAL_STATUS });
+			status = await interaction.followUp({ content: INITIAL_STATUS, flags: SUPPRESS_EMBEDS });
 		}
 		await postMedia({
 			url,
@@ -178,12 +193,38 @@ async function postMediaForInteraction(interaction, urls) {
 	}
 }
 
+// Used by auto-parse in subscribed channels: replies with INITIAL_STATUS (embeds already suppressed)
+// and edits the reply in place with the parsed media.
+async function postMediaForMessage(message, url, logContext) {
+	try {
+		const status = await message.reply({
+			content: INITIAL_STATUS,
+			allowedMentions: { repliedUser: false },
+			flags: SUPPRESS_EMBEDS,
+		});
+		return await postMedia({
+			url,
+			maxBytes: getGuildUploadLimitBytes(message.guild),
+			sharerId: message.guild ? message.author.id : null,
+			logContext,
+			update: (payload) => status.edit(payload),
+		});
+	}
+	catch (error) {
+		console.warn(`Media status reply failed for ${url}:`, error.message);
+		return false;
+	}
+}
+
 module.exports = {
 	INITIAL_STATUS,
 	isMediaQueueFull,
 	getGuildUploadLimitBytes,
 	postMedia,
 	postMediaForInteraction,
+	postMediaForMessage,
 	parseLogContext,
 	reportBusy,
+	// For tests.
+	formatCaption,
 };

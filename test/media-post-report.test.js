@@ -13,6 +13,7 @@ process.env.SOURCE_COMMIT = '5adaaefaef72d497b4d5fad6cb6bfc8eecf4e6d8';
 
 const { test, beforeEach, after } = require('node:test');
 const assert = require('node:assert/strict');
+const { MessageFlags } = require('discord.js');
 
 const mediaPath = require.resolve('../services/media');
 const adminPath = require.resolve('../services/adminApi');
@@ -136,7 +137,11 @@ test('with the feature off the failure message is the plain text it always was, 
 		};
 		const { updates, promise } = run();
 		assert.equal(await promise, false);
-		assert.deepEqual(updates.at(-1), { content: `-# <${URL_A}>\n❌ 解析失败了 😢`, allowedMentions: { parse: [] } }, 'no button, nobody notified');
+		assert.deepEqual(
+			updates.at(-1),
+			{ content: `-# <${URL_A}>\n❌ 解析失败了 😢`, allowedMentions: { parse: [] }, flags: MessageFlags.SuppressEmbeds },
+			'no button, nobody notified',
+		);
 		assert.equal(fs.existsSync(path.join(dataDir, 'bot-reports.json')), false);
 	}
 	finally {
@@ -166,7 +171,11 @@ test('a YouTube quality fallback replies with only the original link and keeps t
 		};
 		const { updates, ids, promise } = run({ logContext: { source: 'command' } });
 		assert.equal(await promise, false);
-		assert.deepEqual(updates.at(-1), { content: `-# <${URL_A}>`, allowedMentions: { parse: [] } });
+		assert.deepEqual(updates.at(-1), {
+			content: `-# <${URL_A}>`,
+			allowedMentions: { parse: [] },
+			flags: MessageFlags.SuppressEmbeds,
+		});
 		assert.equal(getFeature().store.findContextByMessage(ids.at(-1))?.error_code, code);
 		assert.equal(reports.at(-1).result, 'failed');
 	}
@@ -208,6 +217,7 @@ test('when two downloads are already running, the "too busy" answer also shows t
 	assert.deepEqual(third.updates.at(-1), {
 		content: `-# <@123456789012345678> 分享 · <${URL_A}>\n⏳ 目前处理中的链接太多，请稍后再试`,
 		allowedMentions: { parse: [] },
+		flags: MessageFlags.SuppressEmbeds,
 	});
 	release();
 	await Promise.all([first.promise, second.promise]);

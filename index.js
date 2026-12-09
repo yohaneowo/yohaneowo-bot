@@ -18,10 +18,8 @@ const { getFeature: getReportFeature, BUTTON_ID: REPORT_BUTTON_ID, MODAL_PREFIX:
 const { handleAnimePickInteraction } = require('./services/anime/picks');
 const { startDotaNotifications } = require('./services/dota/notify');
 const {
-	INITIAL_STATUS,
 	isMediaQueueFull,
-	getGuildUploadLimitBytes,
-	postMedia,
+	postMediaForMessage,
 	parseLogContext,
 	reportBusy,
 } = require('./services/mediaPost');
@@ -178,21 +176,7 @@ if (mediaAutoDownloadEnabled) {
 
 		let allPosted = true;
 		for (const url of urls) {
-			const posted = await message
-				.reply({ content: INITIAL_STATUS, allowedMentions: { repliedUser: false } })
-				.then((status) =>
-					postMedia({
-						url,
-						maxBytes: getGuildUploadLimitBytes(message.guild),
-						sharerId: message.guild ? message.author.id : null,
-						logContext,
-						update: (payload) => status.edit(payload),
-					}),
-				)
-				.catch((error) => {
-					console.warn(`Media status reply failed for ${url}:`, error.message);
-					return false;
-				});
+			const posted = await postMediaForMessage(message, url, logContext);
 			allPosted &&= posted;
 		}
 
